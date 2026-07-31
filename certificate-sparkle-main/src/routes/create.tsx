@@ -20,6 +20,12 @@ import {
   type Organiser,
 } from "@/lib/certificates";
 
+import { createClient } from '@supabase/supabase-js';
+
+const supabaseUrl = "https://kzxywexckoasvpaiinzp.supabase.co";
+const supabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt6eHl3ZXhja29hc3ZwYWlpbnpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUzNTY5OTQsImV4cCI6MjEwMDkzMjk5NH0.lAnuTql-ceqIf5Dh6C3YNKwNTsbNwArA90W9vU6uVW8";
+const supabase = createClient(supabaseUrl, supabaseAnonKey);
+
 export const Route = createFileRoute("/create")({
   head: () => ({
     meta: [
@@ -577,10 +583,13 @@ function GenerateStep({
     setProgress(0);
     setCerts([]);
     const built: Certificate[] = [];
+    
+    // 1. Build the certificate data on the frontend
     for (let i = 0; i < allParticipants.length; i++) {
       const p = allParticipants[i];
       const code = generateCode("EVT");
       const verifyUrl = buildVerifyUrl(code);
+      
       built.push({
         code,
         participantName: p.name.trim(),
@@ -593,10 +602,36 @@ function GenerateStep({
         issuedAt: new Date().toISOString(),
         verifyUrl,
       });
-      setProgress(Math.round(((i + 1) / allParticipants.length) * 100));
-      // yield to UI
+      
+      setProgress(Math.round(((i + 1) / allParticipants.length) * 50)); 
       await new Promise((r) => setTimeout(r, 12));
     }
+
+    // 2. Format the data EXACTLY as your Supabase columns expect it
+    const supabaseData = built.map(cert => ({
+      unique_code: cert.code,
+      participant_name: cert.participantName,
+      organisation_name: cert.organiser.orgName,
+      issue_date: cert.issuedAt.split('T')[0] // Formats as YYYY-MM-DD
+    }));
+
+    setProgress(75);
+
+    // 3. Insert the data into Supabase
+    const { error } = await supabase
+      .from('certificates')
+      .insert(supabaseData);
+
+    if (error) {
+      console.error("Failed to save to Supabase:", error);
+      alert("Database Error: Could not save certificates. Check console.");
+      setStatus("idle");
+      return; // Stop generation if database fails
+    }
+
+    setProgress(100);
+
+    // 4. Run your existing local save functions
     saveCertificates(built);
     saveEvent({
       id: `evt-${Date.now()}`,
@@ -606,6 +641,7 @@ function GenerateStep({
       createdAt: new Date().toISOString(),
       codes: built.map((b) => b.code),
     });
+    
     setCerts(built);
     setStatus("done");
   };

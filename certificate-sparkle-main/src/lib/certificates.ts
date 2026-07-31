@@ -108,7 +108,8 @@ export function loadEvents(): EventRecord[] {
 
 export function buildVerifyUrl(code: string): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  return `${origin}/verify/${code}`;
+  // Changed from /verify/${code} to /verify?code=${code}
+  return `${origin}/verify?code=${code}`;
 }
 
 // --- Payload encoding so QR verification works on any device without a backend ---
@@ -173,5 +174,6 @@ export function decodeCertPayload(str: string): CertPayload | null {
 // QR-encoded URL carries the payload so any scanner sees the details.
 export function buildQRPayloadUrl(cert: Certificate): string {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  return `${origin}/verify/${cert.code}?d=${encodeCertPayload(cert)}`;
+  // Simplified to only pass the code to your new database-backed verify page
+  return `${origin}/verify?code=${cert.code}`;
 }
